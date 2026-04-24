@@ -1,0 +1,605 @@
+// =============================================================
+// ClaimsSwitch — Prisma Database Schema
+// Nigeria Insurance OS — Multi-tenant HMO Infrastructure
+// =============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =============================================================
+// BILLING & MONETIZATION
+// =============================================================
+
+enum BillingFeeType {
+  FLAT
+  PERCENTAGE
+}
+
+model Wallet {
+  id        String   @id @default(cuid())
+  tenantId  String   @unique
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  
+  balance   Int      @default(0) // in kobo
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transactions WalletTransaction[]
+}
+
+model WalletTransaction {
+  id          String   @id @default(cuid())
+  walletId    String
+  wallet      Wallet   @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  
+  amount      Int      // positive = credit (funding), negative = debit (claim fee)
+  type        String   // "FUNDING", "CLAIM_FEE"
+  description String
+  reference   String?  // e.g., claimId or paystack reference
+  
+  createdAt   DateTime @default(now())
+
+  @@index([walletId])
+}
+
+// =============================================================
+// HMO TENANTS
+// =============================================================
+
+model Tenant {
+  id          String   @id @default(cuid())
+  name        String   // e.g. "Hygeia HMO", "Reliance HMO"
+  slug        String   @unique
+  email       String   @unique
+  phone       String
+  address     String?
+  state       String?
+  logoUrl     String?
+  rcNumber    String?  // CAC registration number
+  nhisLicense String?  // NHIS license number
+  website     String?
+
+  isActive    Boolean  @default(true)
+  isSandbox   Boolean  @default(false)
+  riskSettings Json?   // Custom Risk Engine weights & rules
+
+  // Billing Settings
+  billingFeeType       BillingFeeType @default(FLAT)
+  billingFeeValue      Int            @default(5000) // e.g. 5000 kobo (₦50) or 1 (1%)
+  allowNegativeBalance Boolean        @default(true)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  wallet      Wallet?
+  users       TenantUser[]
+  schemes     HmoScheme[]
+  members     Member[]
+  claims      Claim[]
+  settlements Settlement[]
+  apiKeys     ApiKey[]
+  webhooks    WebhookEndpoint[]
+  auditLogs   AuditLog[]
+
+  @@index([slug])
+  @@index([email])
+}
+
+model TenantUser {
+  id          String         @id @default(cuid())
+  tenantId    String
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  email       String
+  password    String
+  firstName   String
+  lastName    String
+  role        TenantUserRole @default(STAFF)
+  phone       String?
+
+  isActive    Boolean  @default(true)
+  lastLoginAt DateTime?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  refreshTokens RefreshToken[]
+  auditLogs     AuditLog[]
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+}
+
+enum TenantUserRole {
+  OWNER
+  ADMIN
+  REVIEWER
+  FINANCE
+  STAFF
+}
+
+// =============================================================
+// HOSPITALS (Providers)
+// =============================================================
+
+model Hospital {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String
+  address      String?
+  city         String?
+  state        String?
+  lga          String?
+  nhisCode     String?  // NHIS accreditation code
+  cacNumber    String?
+
+  password     String   // Hashed — for hospital portal login
+
+  isActive     Boolean  @default(true)
+  isVerified   Boolean  @default(false) // Operator-verified
+
+  // Bank details (for simulated settlement)
+  bankName     String?
+  accountNo    String?
+  accountName  String?
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  apiKeys      ApiKey[]
+  claims       Claim[]
+  settlements  Settlement[]
+  members      Member[]    // Members registered at this facility
+  auditLogs    AuditLog[]
+}
+
+// =============================================================
+// API KEYS
+// =============================================================
+
+model ApiKey {
+  id         String   @id @default(cuid())
+  key        String   @unique
+  name       String   // e.g. "MediSeen Production", "Test Key"
+
+  // Owner — either hospital or HMO tenant
+  hospitalId String?
+  hospital   Hospital? @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  tenantId   String?
+  tenant     Tenant?   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  isSandbox  Boolean  @default(false)
+  isActive   Boolean  @default(true)
+
+  lastUsedAt DateTime?
+  expiresAt  DateTime?
+
+  createdAt  DateTime @default(now())
+
+  @@index([key])
+  @@index([hospitalId])
+  @@index([tenantId])
+}
+
+// =============================================================
+// HMO SCHEMES (Plans)
+// =============================================================
+
+model HmoScheme {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  name        String   // e.g. "Standard Plan", "Executive Plan"
+  code        String   // e.g. "HYG-STD-001"
+  description String?
+
+  // Coverage limits (in kobo — ₦1 = 100 kobo)
+  annualLimit   Int?
+  perVisitLimit Int?
+
+  // Covered services (array of categories)
+  coveredServices String[] @default([])
+
+  // Copay
+  copayPercentage Int @default(0) // 0-100
+  copayFlat       Int @default(0) // In kobo, applied if percentage=0
+
+  isActive    Boolean  @default(true)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members     Member[]
+  claims      Claim[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+}
+
+// =============================================================
+// MEMBERS (Enrollees)
+// =============================================================
+
+model Member {
+  id         String       @id @default(cuid())
+  tenantId   String
+  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  schemeId   String
+  scheme     HmoScheme    @relation(fields: [schemeId], references: [id])
+  hospitalId String?
+  hospital   Hospital?    @relation(fields: [hospitalId], references: [id])
+
+  memberNo   String       // HMO membership number
+
+  // Demographics
+  firstName  String
+  lastName   String
+  otherNames String?
+  dateOfBirth DateTime
+  gender     Gender
+  phone      String
+  email      String?
+  address    String?
+  state      String?
+
+  // Employer info
+  employerName String?
+  employeeId   String?
+
+  // Coverage
+  enrollmentDate DateTime  @default(now())
+  expiryDate     DateTime
+
+  // Status
+  status     MemberStatus @default(ACTIVE)
+
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  claims     Claim[]
+
+  @@unique([tenantId, memberNo])
+  @@index([tenantId])
+  @@index([tenantId, status])
+}
+
+enum MemberStatus {
+  ACTIVE
+  SUSPENDED
+  EXPIRED
+  CANCELLED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+// =============================================================
+// CLAIMS
+// =============================================================
+
+model Claim {
+  id         String      @id @default(cuid())
+  claimNo    String      @unique
+
+  tenantId   String
+  tenant     Tenant      @relation(fields: [tenantId], references: [id])
+  hospitalId String
+  hospital   Hospital    @relation(fields: [hospitalId], references: [id])
+  memberId   String
+  member     Member      @relation(fields: [memberId], references: [id])
+  schemeId   String
+  scheme     HmoScheme   @relation(fields: [schemeId], references: [id])
+
+  // Visit info
+  visitDate     DateTime
+  visitType     VisitType
+  diagnosis     String
+  icdCode       String?    // ICD-10 code
+
+  // Amounts (in kobo)
+  amountClaimed   Int
+  amountApproved  Int?
+  amountPaid      Int?
+
+  // Status
+  status          ClaimStatus @default(SUBMITTED)
+
+  // Risk
+  riskScore       Int?       // 0-100
+  riskLevel       RiskLevel?
+
+  // Sandbox
+  isSandbox       Boolean @default(false)
+
+  // Review info
+  rejectionReason String?
+  reviewNotes     String?
+  reviewedAt      DateTime?
+  reviewedBy      String?
+  secondaryReviewerId String?
+  secondaryReviewedAt DateTime?
+
+  // Settlement
+  settledAt       DateTime?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  items       ClaimItem[]
+  events      ClaimEvent[]
+  flags       ClaimFlag[]
+  riskData    RiskScore?
+  settlement  Settlement?
+
+  @@index([tenantId])
+  @@index([hospitalId])
+  @@index([memberId])
+  @@index([status])
+  @@index([claimNo])
+  @@index([tenantId, status])
+  @@index([visitDate])
+}
+
+enum ClaimStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  PENDING_SECONDARY_REVIEW
+  APPROVED
+  PARTIALLY_APPROVED
+  REJECTED
+  SETTLED
+  CANCELLED
+}
+
+enum VisitType {
+  OUTPATIENT
+  INPATIENT
+  EMERGENCY
+  DENTAL
+  OPTICAL
+  MATERNITY
+  SURGERY
+  LABORATORY
+  PHARMACY
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+// =============================================================
+// CLAIM ITEMS (Line Items)
+// =============================================================
+
+model ClaimItem {
+  id             String  @id @default(cuid())
+  claimId        String
+  claim          Claim   @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  description    String
+  category       String  // Consultation, Lab, Pharmacy, Procedure, Bed, etc.
+  quantity       Int     @default(1)
+  unitPrice      Int     // In kobo
+  total          Int     // In kobo
+
+  approvedAmount Int?    // In kobo — set during review
+
+  createdAt      DateTime @default(now())
+
+  @@index([claimId])
+}
+
+// =============================================================
+// CLAIM EVENTS (State Machine Log)
+// =============================================================
+
+model ClaimEvent {
+  id         String      @id @default(cuid())
+  claimId    String
+  claim      Claim       @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  event      String      // "submitted", "under_review", "approved", "rejected", "settled"
+  fromStatus ClaimStatus?
+  toStatus   ClaimStatus
+
+  actorId    String?
+  actorType  String?     // "hmo_user", "hospital", "system", "risk_engine"
+  actorName  String?
+
+  notes      String?
+  metadata   Json?
+
+  createdAt  DateTime @default(now())
+
+  @@index([claimId])
+}
+
+// =============================================================
+// CLAIM FLAGS (Risk Engine Output)
+// =============================================================
+
+model ClaimFlag {
+  id          String    @id @default(cuid())
+  claimId     String
+  claim       Claim     @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  rule        String    // "DUPLICATE_CLAIM", "OVERBILLING", etc.
+  severity    RiskLevel
+  description String
+
+  isResolved  Boolean   @default(false)
+  resolvedAt  DateTime?
+  resolvedBy  String?
+
+  createdAt   DateTime  @default(now())
+
+  @@index([claimId])
+}
+
+// =============================================================
+// RISK SCORES
+// =============================================================
+
+model RiskScore {
+  id        String    @id @default(cuid())
+  claimId   String    @unique
+  claim     Claim     @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  score     Int       // 0-100
+  level     RiskLevel
+
+  // Rule breakdown
+  breakdown Json      // { rule: string, contribution: number, triggered: boolean }[]
+
+  computedAt DateTime @default(now())
+}
+
+// =============================================================
+// SETTLEMENTS
+// =============================================================
+
+model Settlement {
+  id            String           @id @default(cuid())
+  settlementNo  String           @unique
+
+  claimId       String           @unique
+  claim         Claim            @relation(fields: [claimId], references: [id])
+  tenantId      String
+  tenant        Tenant           @relation(fields: [tenantId], references: [id])
+  hospitalId    String
+  hospital      Hospital         @relation(fields: [hospitalId], references: [id])
+
+  amount        Int              // In kobo
+  status        SettlementStatus @default(QUEUED)
+
+  // Simulated bank destination (copied from hospital at time of settlement)
+  bankName      String?
+  accountNo     String?
+  accountName   String?
+
+  // Simulated transfer
+  transferRef   String?
+
+  processedAt   DateTime?
+  failedAt      DateTime?
+  failureReason String?
+
+  isSandbox     Boolean @default(false)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([hospitalId])
+  @@index([status])
+}
+
+enum SettlementStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  REVERSED
+}
+
+// =============================================================
+// REFRESH TOKENS
+// =============================================================
+
+model RefreshToken {
+  id        String     @id @default(cuid())
+  userId    String
+  user      TenantUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String     @unique
+  expiresAt DateTime
+  createdAt DateTime   @default(now())
+
+  @@index([userId])
+  @@index([token])
+}
+
+// =============================================================
+// WEBHOOKS
+// =============================================================
+
+model WebhookEndpoint {
+  id       String   @id @default(cuid())
+  tenantId String
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  url      String
+  events   String[] // ["claim.approved", "claim.rejected", "settlement.completed"]
+  secret   String
+
+  isActive Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  logs      WebhookDeliveryLog[]
+
+  @@index([tenantId])
+}
+
+model WebhookDeliveryLog {
+  id         String   @id @default(cuid())
+  endpointId String
+  endpoint   WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  event      String
+  payload    Json
+  statusCode Int?
+  response   String?
+  isSuccess  Boolean  @default(false)
+  attempts   Int      @default(1)
+
+  createdAt  DateTime @default(now())
+
+  @@index([endpointId])
+  @@index([isSuccess])
+}
+
+// =============================================================
+// AUDIT LOGS
+// =============================================================
+
+model AuditLog {
+  id         String      @id @default(cuid())
+
+  tenantId   String?
+  tenant     Tenant?     @relation(fields: [tenantId], references: [id])
+  hospitalId String?
+  hospital   Hospital?   @relation(fields: [hospitalId], references: [id])
+  userId     String?
+  user       TenantUser? @relation(fields: [userId], references: [id])
+
+  action     String      // "claim.submitted", "claim.approved", "member.created" etc.
+  resource   String      // "claim", "member", "settlement", "hospital"
+  resourceId String?
+
+  metadata   Json?
+  ipAddress  String?
+
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([hospitalId])
+  @@index([resource, resourceId])
+  @@index([createdAt])
+}

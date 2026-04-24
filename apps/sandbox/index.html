@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ClaimsSwitch Sandbox — Developer Console</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg: #09090b; --surface: #18181b; --surface-2: #27272a; --border: #3f3f46;
+  --primary: #3b82f6; --success: #22c55e; --danger: #ef4444; --warning: #eab308;
+  --text: #f4f4f5; --text-muted: #a1a1aa;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+header { height: 60px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 24px; gap: 16px; }
+.logo { font-weight: 600; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.badge-sandbox { background: rgba(234, 179, 8, 0.15); color: var(--warning); padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+
+.split-pane { display: flex; flex: 1; overflow: hidden; }
+.pane { flex: 1; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+.pane:last-child { border-right: none; }
+.pane-header { padding: 16px 24px; background: var(--surface); border-bottom: 1px solid var(--border); font-weight: 600; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+.pane-body { flex: 1; padding: 24px; overflow-y: auto; }
+
+/* Form Elements */
+.form-group { margin-bottom: 16px; }
+label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; font-weight: 500; }
+input, select, textarea { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 10px 12px; border-radius: 6px; font-family: inherit; font-size: 14px; outline: none; transition: border-color .2s; }
+input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+.btn { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); padding: 10px 16px; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer; transition: all .2s; }
+.btn:hover { background: var(--border); }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.btn-primary:hover { background: #2563eb; }
+.btn-sm { padding: 4px 8px; font-size: 11px; }
+
+/* Code Blocks */
+pre { background: #000; padding: 16px; border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 12px; overflow-x: auto; color: #a1a1aa; border: 1px solid var(--border); }
+.key { color: #7dd3fc; }
+.string { color: #86efac; }
+.number { color: #fca5a5; }
+
+/* Webhook Cards */
+.webhook-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 16px; overflow: hidden; }
+.webhook-header { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.02); }
+.webhook-event { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; color: var(--primary); }
+.webhook-time { font-size: 11px; color: var(--text-muted); }
+.webhook-body { padding: 0; }
+.webhook-body pre { border: none; border-radius: 0; margin: 0; }
+
+.status-indicator { width: 8px; height: 8px; border-radius: 50%; background: var(--success); display: inline-block; box-shadow: 0 0 8px var(--success); }
+.pulse { animation: pulse 2s infinite; }
+@keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">⚡ ClaimsSwitch Developer Console</div>
+  <div class="badge-sandbox">Sandbox Mode</div>
+</header>
+
+<div class="split-pane">
+  
+  <!-- LEFT PANE: Client App (e.g. MediSeen) -->
+  <div class="pane">
+    <div class="pane-header">
+      <div>💻 Hospital Client (SDK Simulator)</div>
+      <div style="font-weight:400;color:var(--text-muted);font-size:12px">Simulating API Requests</div>
+    </div>
+    <div class="pane-body">
+      
+      <div class="form-group">
+        <label>Sandbox API Key (x-api-key)</label>
+        <input type="password" id="apiKey" value="" placeholder="Enter your hospital's Sandbox API Key" />
+        <div style="font-size:11px;color:var(--text-muted);margin-top:4px">Used to authenticate requests. Required.</div>
+      </div>
+
+      <hr style="border:0;border-top:1px solid var(--border);margin:24px 0" />
+
+      <h3 style="font-size:14px;margin-bottom:16px">1. Submit a Claim</h3>
+      
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="form-group">
+          <label>Member Number</label>
+          <input type="text" id="memberNo" value="MEM-12345" />
+        </div>
+        <div class="form-group">
+          <label>Visit Type</label>
+          <select id="visitType">
+            <option value="OUTPATIENT">OUTPATIENT</option>
+            <option value="INPATIENT">INPATIENT</option>
+            <option value="SURGERY">SURGERY (Forces Review)</option>
+            <option value="MATERNITY">MATERNITY (Forces Review)</option>
+            <option value="PHARMACY">PHARMACY</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Diagnosis</label>
+        <input type="text" id="diagnosis" value="Acute Malaria" />
+      </div>
+
+      <div class="form-group">
+        <label>Amount (₦)</label>
+        <input type="number" id="amount" value="5000" />
+      </div>
+
+      <button class="btn btn-primary" onclick="submitClaim()" style="width:100%;margin-bottom:24px">Submit via SDK</button>
+
+      <label>SDK Response:</label>
+      <pre id="sdkResponse">// Response will appear here...</pre>
+
+    </div>
+  </div>
+
+  <!-- RIGHT PANE: HMO/Webhook Receiver -->
+  <div class="pane" style="background:var(--surface-2)">
+    <div class="pane-header" style="background:var(--surface-2)">
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="status-indicator pulse"></div>
+        📡 Webhook Receiver (HMO End)
+      </div>
+      <button class="btn btn-sm" onclick="clearWebhooks()">Clear</button>
+    </div>
+    <div class="pane-body" id="webhookFeed">
+      <div style="text-align:center;color:var(--text-muted);margin-top:40px;font-size:13px">
+        Waiting for webhooks...<br/><br/>
+        Submit a claim on the left, or review a claim in the HMO Portal to trigger events.
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const API = 'http://localhost:4000/api/v1';
+
+function syntaxHighlight(json) {
+  if (typeof json != 'string') json = JSON.stringify(json, undefined, 2);
+  json = json.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return json.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, function (match) {
+    var cls = 'number';
+    if (/^"/.test(match)) {
+      if (/:$/.test(match)) cls = 'key';
+      else cls = 'string';
+    } else if (/true|false/.test(match)) { cls = 'key'; }
+    return '<span class="' + cls + '">' + match + '</span>';
+  });
+}
+
+async function submitClaim() {
+  const apiKey = document.getElementById('apiKey').value;
+  const resEl = document.getElementById('sdkResponse');
+  
+  if (!apiKey) {
+    resEl.innerHTML = syntaxHighlight({ error: "Missing API Key" });
+    return;
+  }
+
+  resEl.innerHTML = '// Submitting...';
+
+  const amountKobo = parseInt(document.getElementById('amount').value) * 100;
+
+  const payload = {
+    memberNo: document.getElementById('memberNo').value,
+    visitDate: new Date().toISOString(),
+    visitType: document.getElementById('visitType').value,
+    diagnosis: document.getElementById('diagnosis').value,
+    isSandbox: true,
+    items: [
+      { description: "Primary Consultation & Meds", category: document.getElementById('visitType').value, quantity: 1, unitPrice: amountKobo }
+    ]
+  };
+
+  try {
+    const res = await fetch(`${API}/claims/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    resEl.innerHTML = syntaxHighlight(data);
+  } catch(e) {
+    resEl.innerHTML = syntaxHighlight({ error: e.message });
+  }
+}
+
+// ── Webhook Polling ────────────────────────────────────────────────────────
+let knownHooks = new Set();
+
+async function pollWebhooks() {
+  try {
+    const res = await fetch(`${API}/sandbox/webhooks`);
+    const data = await res.json();
+    if (data.success && data.data.length > 0) {
+      const feed = document.getElementById('webhookFeed');
+      let html = '';
+      let added = false;
+
+      data.data.forEach(hook => {
+        if (!knownHooks.has(hook.id)) {
+          knownHooks.add(hook.id);
+          added = true;
+        }
+        
+        html += `
+          <div class="webhook-card">
+            <div class="webhook-header">
+              <span class="webhook-event">${hook.event}</span>
+              <span class="webhook-time">${new Date(hook.receivedAt).toLocaleTimeString()}</span>
+            </div>
+            <div class="webhook-body">
+              <pre>${syntaxHighlight(hook.payload)}</pre>
+            </div>
+          </div>
+        `;
+      });
+
+      if (added) feed.innerHTML = html;
+    }
+  } catch(e) {}
+}
+
+async function clearWebhooks() {
+  await fetch(`${API}/sandbox/webhooks`, { method: 'DELETE' });
+  knownHooks.clear();
+  document.getElementById('webhookFeed').innerHTML = '<div style="text-align:center;color:var(--text-muted);margin-top:40px;font-size:13px">Waiting for webhooks...</div>';
+}
+
+setInterval(pollWebhooks, 2000);
+</script>
+</body>
+</html>

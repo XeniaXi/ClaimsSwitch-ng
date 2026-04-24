@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>ClaimsSwitch | Hospital Portal</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --sidebar-w: 260px;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; font-family:'Inter', system-ui, sans-serif; }
+    body { background:var(--bg); color:var(--text); display:flex; height:100vh; overflow:hidden; }
+    
+    /* Sidebar */
+    .sidebar { width:var(--sidebar-w); background:var(--surface); border-right:1px solid var(--border); display:flex; flex-direction:column; z-index:10; }
+    .brand { height:72px; display:flex; align-items:center; padding:0 24px; font-weight:700; font-size:18px; color:var(--primary); border-bottom:1px solid var(--border); }
+    .nav { padding:24px 16px; flex:1; display:flex; flex-direction:column; gap:8px; }
+    .nav-item { padding:12px 16px; border-radius:8px; color:var(--text-muted); text-decoration:none; font-weight:500; cursor:pointer; transition:0.2s; border:none; background:none; text-align:left; font-size:14px; display:flex; align-items:center; gap:12px; }
+    .nav-item:hover { background:#f1f5f9; color:var(--text); }
+    .nav-item.active { background:#eff6ff; color:var(--primary); }
+    
+    /* Env Toggle */
+    .env-toggle { padding:16px 24px; border-top:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+    .toggle-label { font-size:13px; font-weight:600; color:var(--text-muted); }
+    .switch { position:relative; display:inline-block; width:40px; height:22px; }
+    .switch input { opacity:0; width:0; height:0; }
+    .slider { position:absolute; cursor:pointer; top:0; left:0; right:0; bottom:0; background-color:var(--border); transition:.4s; border-radius:22px; }
+    .slider:before { position:absolute; content:""; height:16px; width:16px; left:3px; bottom:3px; background-color:#fff; transition:.4s; border-radius:50%; }
+    input:checked + .slider { background-color:var(--warning); }
+    input:checked + .slider:before { transform:translateX(18px); }
+    
+    .user-profile { padding:16px 24px; border-top:1px solid var(--border); display:flex; align-items:center; gap:12px; }
+    .avatar { width:36px; height:36px; border-radius:18px; background:var(--primary); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:600; font-size:14px; }
+    .user-info { flex:1; overflow:hidden; }
+    .user-name { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .user-role { font-size:12px; color:var(--text-muted); }
+    .logout { color:var(--text-muted); cursor:pointer; background:none; border:none; padding:4px; }
+    .logout:hover { color:var(--danger); }
+
+    /* Main Content */
+    .main { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+    .header { height:72px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; padding:0 32px; background:var(--surface); }
+    .page-title { font-size:20px; font-weight:600; display:flex; align-items:center; gap:12px; }
+    .badge-test { background:rgba(245,158,11,0.15); color:var(--warning); padding:4px 8px; border-radius:4px; font-size:11px; font-weight:700; letter-spacing:1px; text-transform:uppercase; display:none; }
+    
+    .content { padding:32px; overflow-y:auto; flex:1; display:none; }
+    .content.active { display:block; }
+    
+    /* Stats Grid */
+    .stats-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:24px; margin-bottom:32px; }
+    .stat-card { background:var(--surface); padding:24px; border-radius:12px; border:1px solid var(--border); box-shadow:0 1px 3px rgba(0,0,0,0.05); }
+    .stat-title { font-size:13px; color:var(--text-muted); font-weight:600; margin-bottom:8px; text-transform:uppercase; letter-spacing:0.5px; }
+    .stat-value { font-size:28px; font-weight:700; color:var(--text); }
+    
+    /* Tables */
+    .card { background:var(--surface); border-radius:12px; border:1px solid var(--border); box-shadow:0 1px 3px rgba(0,0,0,0.05); overflow:hidden; }
+    .card-header { padding:20px 24px; border-bottom:1px solid var(--border); font-weight:600; font-size:16px; display:flex; justify-content:space-between; align-items:center; }
+    table { width:100%; border-collapse:collapse; }
+    th, td { padding:16px 24px; text-align:left; font-size:14px; border-bottom:1px solid var(--border); }
+    th { background:#f8fafc; font-weight:600; color:var(--text-muted); }
+    tr:last-child td { border-bottom:none; }
+    
+    .badge { padding:4px 8px; border-radius:12px; font-size:12px; font-weight:600; }
+    .SUBMITTED { background:#e0e7ff; color:#4338ca; }
+    .APPROVED, .COMPLETED { background:#dcfce7; color:#15803d; }
+    .REJECTED, .FAILED { background:#fee2e2; color:#b91c1c; }
+    .UNDER_REVIEW { background:#fef3c7; color:#b45309; }
+    
+    .btn { padding:8px 16px; border-radius:6px; font-size:14px; font-weight:600; cursor:pointer; border:none; transition:0.2s; }
+    .btn-primary { background:var(--primary); color:#fff; }
+    .btn-primary:hover { background:var(--primary-hover); }
+    .btn-danger { background:var(--danger); color:#fff; }
+    
+    .api-key-box { background:#f1f5f9; padding:16px; border-radius:8px; font-family:monospace; margin-bottom:16px; border:1px solid var(--border); position:relative; }
+    .api-key-box pre { font-size:14px; word-break:break-all; }
+  </style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div class="brand">ClaimsSwitch<span style="color:var(--text-muted);font-weight:400;margin-left:8px;font-size:14px">Provider</span></div>
+  <div class="nav">
+    <button class="nav-item active" onclick="navigate('dashboard')">📊 Dashboard</button>
+    <button class="nav-item" onclick="navigate('claims')">📁 My Claims</button>
+    <button class="nav-item" onclick="navigate('settlements')">💸 Settlements</button>
+    <button class="nav-item" onclick="navigate('developer')">⚙️ Developer Settings</button>
+  </div>
+  <div style="flex:1"></div>
+  <div class="env-toggle">
+    <span class="toggle-label">Test Mode</span>
+    <label class="switch">
+      <input type="checkbox" id="envToggle" onchange="toggleEnv()">
+      <span class="slider"></span>
+    </label>
+  </div>
+  <div class="user-profile">
+    <div class="avatar" id="userInitials">H</div>
+    <div class="user-info">
+      <div class="user-name" id="hospitalName">Hospital Name</div>
+      <div class="user-role">Provider</div>
+    </div>
+    <button class="logout" onclick="logout()" title="Logout">🚪</button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="header">
+    <div class="page-title">
+      <span id="pageTitle">Dashboard</span>
+      <div class="badge-test" id="testBadge">Test Data</div>
+    </div>
+  </div>
+  
+  <!-- DASHBOARD -->
+  <div class="content active" id="view-dashboard">
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-title">Claims Submitted</div>
+        <div class="stat-value" id="statClaims">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">Total Paid</div>
+        <div class="stat-value" id="statPaid">₦0.00</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">Rejected Claims</div>
+        <div class="stat-value" id="statRejected">0</div>
+      </div>
+    </div>
+    
+    <div class="card">
+      <div class="card-header">Recent Claims</div>
+      <table>
+        <thead><tr><th>Claim ID</th><th>Date</th><th>Amount</th><th>Status</th></tr></thead>
+        <tbody id="recentClaimsTbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- CLAIMS -->
+  <div class="content" id="view-claims">
+    <div class="card">
+      <div class="card-header">All Claims</div>
+      <table>
+        <thead><tr><th>Claim ID</th><th>HMO</th><th>Visit Date</th><th>Amount</th><th>Status</th></tr></thead>
+        <tbody id="allClaimsTbody"></tbody>
+      </table>
+    </div>
+  </div>
+  
+  <!-- SETTLEMENTS -->
+  <div class="content" id="view-settlements">
+    <div class="card">
+      <div class="card-header">Settlement Payouts</div>
+      <table>
+        <thead><tr><th>Ref No</th><th>HMO</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+        <tbody id="settlementsTbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- DEVELOPER SETTINGS -->
+  <div class="content" id="view-developer">
+    <div class="card" style="max-width:800px; margin:0 auto;">
+      <div class="card-header">API Integration</div>
+      <div style="padding:24px;">
+        <h3 style="margin-bottom:12px;font-size:16px;">Integration Keys</h3>
+        <p style="color:var(--text-muted);font-size:14px;margin-bottom:24px;line-height:1.5;">
+          Use these keys to authenticate your HMS with the ClaimsSwitch network. 
+          Keep your keys secure and never expose them in client-side code.
+        </p>
+
+        <div id="keysContainer">Loading keys...</div>
+
+        <div style="margin-top:32px; border-top:1px solid var(--border); padding-top:24px;">
+          <h3 style="margin-bottom:12px;font-size:16px;color:var(--danger)">Danger Zone</h3>
+          <p style="color:var(--text-muted);font-size:14px;margin-bottom:16px;">Regenerating a key will immediately invalidate the old one. This will break any existing integration using the old key.</p>
+          <button class="btn btn-danger" onclick="regenerateKey()">Regenerate Current Env Key</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const IS_DEV = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+const API_URL = IS_DEV ? 'http://localhost:4000/api/v1' : 'https://hms-backend-production-0389.up.railway.app/api/v1';
+let token = localStorage.getItem('cs_hospital_token');
+let hospital = JSON.parse(localStorage.getItem('cs_hospital_user') || '{}');
+let isSandbox = false;
+let currentView = 'dashboard';
+
+if (!token) window.location.href = 'login.html';
+
+document.getElementById('hospitalName').textContent = hospital.name || 'Hospital';
+document.getElementById('userInitials').textContent = hospital.name?.[0] || 'H';
+
+const formatNaira = (kobo) => `₦${(kobo/100).toLocaleString('en-NG', {minimumFractionDigits:2})}`;
+const formatDate = (ds) => new Date(ds).toLocaleDateString('en-NG');
+
+function appendSandbox(url) {
+  return url.includes('?') ? `${url}&isSandbox=${isSandbox}` : `${url}?isSandbox=${isSandbox}`;
+}
+
+async function apiCall(endpoint, options = {}) {
+  const res = await fetch(`${API_URL}${endpoint}`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}`, ...options.headers }
+  });
+  if (res.status === 401) { logout(); return; }
+  return res.json();
+}
+
+function toggleEnv() {
+  isSandbox = document.getElementById('envToggle').checked;
+  document.getElementById('testBadge').style.display = isSandbox ? 'block' : 'none';
+  navigate(currentView);
+}
+
+function navigate(view) {
+  currentView = view;
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(el => {
+    if (el.getAttribute('onclick').includes(`'${view}'`)) el.classList.add('active');
+  });
+  
+  const titles = {dashboard:'Dashboard', claims:'My Claims', settlements:'Settlements', developer:'Developer Settings'};
+  document.getElementById('pageTitle').textContent = titles[view];
+  
+  document.querySelectorAll('.content').forEach(el => el.classList.remove('active'));
+  document.getElementById(`view-${view}`).classList.add('active');
+  
+  if (view === 'dashboard') loadDashboard();
+  if (view === 'claims') loadClaims();
+  if (view === 'settlements') loadSettlements();
+  if (view === 'developer') loadDeveloper();
+}
+
+async function loadDashboard() {
+  try {
+    const res = await apiCall(appendSandbox('/hospitals/me/stats'));
+    const d = res.data;
+    document.getElementById('statClaims').textContent = d.totalClaims;
+    document.getElementById('statPaid').textContent = formatNaira(d.totalPaid);
+    document.getElementById('statRejected').textContent = d.rejectedClaims;
+
+    // TODO: fetch recent claims endpoint if built. For now we use the main claims endpoint
+    const claimsRes = await apiCall(appendSandbox('/claims/hospital'));
+    const tbody = document.getElementById('recentClaimsTbody');
+    if (claimsRes.data.length === 0) tbody.innerHTML = '<tr><td colspan="4" style="text-align:center">No claims.</td></tr>';
+    else tbody.innerHTML = claimsRes.data.slice(0,5).map(c => `
+      <tr>
+        <td>${c.claimNo}</td>
+        <td>${formatDate(c.visitDate)}</td>
+        <td>${formatNaira(c.amountClaimed)}</td>
+        <td><span class="badge ${c.status}">${c.status}</span></td>
+      </tr>
+    `).join('');
+  } catch(e) { console.error(e); }
+}
+
+async function loadClaims() {
+  try {
+    const claimsRes = await apiCall(appendSandbox('/claims/hospital'));
+    const tbody = document.getElementById('allClaimsTbody');
+    if (claimsRes.data.length === 0) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center">No claims found.</td></tr>';
+    else tbody.innerHTML = claimsRes.data.map(c => `
+      <tr>
+        <td>${c.claimNo}</td>
+        <td>${c.tenant.name}</td>
+        <td>${formatDate(c.visitDate)}</td>
+        <td>${formatNaira(c.amountClaimed)}</td>
+        <td><span class="badge ${c.status}">${c.status}</span></td>
+      </tr>
+    `).join('');
+  } catch(e) { console.error(e); }
+}
+
+async function loadSettlements() {
+  try {
+    const res = await apiCall(appendSandbox('/settlements/hospital'));
+    const tbody = document.getElementById('settlementsTbody');
+    if (!res.data || res.data.length === 0) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center">No settlements yet.</td></tr>';
+    else tbody.innerHTML = res.data.map(s => `
+      <tr>
+        <td>${s.settlementNo}</td>
+        <td>${s.tenant.name}</td>
+        <td>${formatNaira(s.amount)}</td>
+        <td><span class="badge ${s.status}">${s.status}</span></td>
+        <td>${s.processedAt ? formatDate(s.processedAt) : '-'}</td>
+      </tr>
+    `).join('');
+  } catch(e) { console.error(e); }
+}
+
+async function loadDeveloper() {
+  try {
+    const res = await apiCall('/hospitals/me/api-keys');
+    const container = document.getElementById('keysContainer');
+    
+    // Find key for current env
+    const key = res.data.find(k => k.isSandbox === isSandbox);
+    
+    if (key) {
+      container.innerHTML = `
+        <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px; margin-bottom:16px;">
+          <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
+            <strong>${key.name}</strong>
+            <span class="badge" style="background:#e2e8f0;color:#475569">Active</span>
+          </div>
+          <div style="font-size:12px;color:var(--text-muted);">Created: ${formatDate(key.createdAt)}</div>
+          <div class="api-key-box" style="margin-top:12px; font-weight:bold; color:var(--text-muted)">
+            •••••••••••••••••••••••••••••••••••• (Key is hidden for security)
+          </div>
+        </div>
+      `;
+    } else {
+      container.innerHTML = '<p>No active key found for this environment.</p>';
+    }
+  } catch(e) { console.error(e); }
+}
+
+async function regenerateKey() {
+  if (!confirm(`Are you sure you want to regenerate the ${isSandbox ? 'Sandbox' : 'Live'} key? The old one will immediately stop working.`)) return;
+  
+  try {
+    const res = await apiCall('/hospitals/me/api-keys/regenerate', {
+      method: 'POST',
+      body: JSON.stringify({ isSandbox })
+    });
+    
+    if (res.success) {
+      const container = document.getElementById('keysContainer');
+      container.innerHTML = `
+        <div style="background:#ecfdf5; border:1px solid #10b981; border-radius:8px; padding:16px; margin-bottom:16px;">
+          <div style="color:#065f46; font-weight:bold; margin-bottom:12px;">✅ Key Regenerated Successfully</div>
+          <p style="font-size:13px; color:#065f46; margin-bottom:12px;">Please copy your new key now. You will not be able to see it again!</p>
+          <div class="api-key-box" style="background:#fff; border-color:#6ee7b7;">
+            <pre style="color:#064e3b">${res.data.apiKey}</pre>
+          </div>
+        </div>
+      `;
+    }
+  } catch(e) { console.error(e); }
+}
+
+function logout() {
+  localStorage.removeItem('cs_hospital_token');
+  localStorage.removeItem('cs_hospital_user');
+  window.location.href = 'login.html';
+}
+
+// Start
+loadDashboard();
+</script>
+</body>
+</html>

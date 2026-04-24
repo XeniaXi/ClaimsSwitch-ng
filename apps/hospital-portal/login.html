@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>ClaimsSwitch | Hospital Login</title>
+  <style>
+    :root { --bg: #f8fafc; --surface: #ffffff; --primary: #2563eb; --primary-hover: #1d4ed8; --text: #0f172a; --border: #e2e8f0; }
+    * { margin:0; padding:0; box-sizing:border-box; font-family:'Inter', sans-serif; }
+    body { background:var(--bg); display:flex; align-items:center; justify-content:center; height:100vh; }
+    .card { background:var(--surface); width:100%; max-width:400px; padding:32px; border-radius:12px; box-shadow:0 4px 6px -1px rgba(0,0,0,0.1); }
+    h1 { font-size:24px; margin-bottom:8px; text-align:center; color:var(--text); }
+    p { text-align:center; color:#64748b; font-size:14px; margin-bottom:24px; }
+    .form-group { margin-bottom:16px; }
+    label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:var(--text); }
+    input { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:6px; font-size:14px; outline:none; transition:0.2s; }
+    input:focus { border-color:var(--primary); box-shadow:0 0 0 3px rgba(37,99,235,0.1); }
+    .btn { width:100%; padding:12px; background:var(--primary); color:#fff; border:none; border-radius:6px; font-weight:600; font-size:14px; cursor:pointer; transition:0.2s; }
+    .btn:hover { background:var(--primary-hover); }
+    .error { color:#ef4444; font-size:13px; margin-top:8px; text-align:center; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div style="text-align:center; color:var(--primary); font-weight:800; font-size:20px; margin-bottom:8px;">ClaimsSwitch</div>
+    <h1>Provider Login</h1>
+    <p>Sign in to manage your claims and api keys.</p>
+    
+    <div class="form-group">
+      <label>Email Address</label>
+      <input type="email" id="email" value="hospital@mediseen.com" placeholder="admin@hospital.com">
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="password" value="password123" placeholder="••••••••">
+    </div>
+    
+    <button class="btn" id="loginBtn" onclick="login()">Sign In</button>
+    <div id="errorMsg" class="error"></div>
+  </div>
+
+  <script>
+    async function login() {
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const btn = document.getElementById('loginBtn');
+      const err = document.getElementById('errorMsg');
+      
+      btn.textContent = 'Signing in...';
+      err.textContent = '';
+      
+      try {
+        const IS_DEV = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+        const API = IS_DEV ? 'http://localhost:4000/api/v1' : 'https://hms-backend-production-0389.up.railway.app/api/v1';
+        const res = await fetch(`${API}/auth/hospital/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        
+        const data = await res.json();
+        
+        if (data.success) {
+          localStorage.setItem('cs_hospital_token', data.data.accessToken);
+          localStorage.setItem('cs_hospital_user', JSON.stringify(data.data.hospital));
+          window.location.href = 'index.html';
+        } else {
+          err.textContent = data.message || 'Login failed';
+          btn.textContent = 'Sign In';
+        }
+      } catch (e) {
+        err.textContent = 'Network error. Make sure API is running.';
+        btn.textContent = 'Sign In';
+      }
+    }
+  </script>
+</body>
+</html>
